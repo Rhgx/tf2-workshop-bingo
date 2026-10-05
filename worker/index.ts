@@ -1,6 +1,7 @@
 // Steam proxy for the site. The Workshop API sends no CORS headers, so the browser cannot call it
-// directly, and uploader names need a Steam Web API key that must stay server-side (a Worker secret:
-// `wrangler secret put STEAM_API_KEY`). Thumbnails skip this: Steam's image CDN allows any origin.
+// directly, and uploader names and the "added to the game" flag need a Steam Web API key that must stay
+// server-side (a Worker secret: `wrangler secret put STEAM_API_KEY`). Thumbnails skip this: Steam's image CDN
+// allows any origin.
 //
 // Abuse guards, cheapest first: only the site's origins, one fixed route, a small body of numeric item
 // IDs (rebuilt here, never forwarded as sent), and a per-IP rate limit. Origin can be faked outside a
@@ -27,6 +28,26 @@ async function playerNames(ids: string[], key: string | undefined): Promise<Reco
   return Object.fromEntries(players.map((player) => [player.steamid, player.personaname]));
 }
 
+/**
+ * Item details. With the key this is IPublishedFileService/GetDetails, the only details call that says whether
+ * Valve added an item to the game (`workshop_accepted`), so the same single Steam call also feeds the stamps.
+ * Without it, the keyless GetPublishedFileDetails: same shape, no `workshop_accepted`.
+ */
+function itemDetails(ids: string[], key: string | undefined): Promise<Response> {
+  if (!key) {
+    const body = new URLSearchParams({ itemcount: String(ids.length) });
+    ids.forEach((id, index) => body.set(`publishedfileids[${index}]`, id));
+    return fetch("https://api.steampowered.com/ISteamRemoteStorage/GetPublishedFileDetails/v1/", { method: "POST", body });
+  }
+  // short_description keeps item descriptions (unused, often kilobytes each) out of the payload.
+  const query = new URLSearchParams({ key, includetags: "true", short_description: "true" });
+  // Sorted so the same items always hit the same cached answer. Pages re-check unstamped items on every load,
+  // so the hour of edge caching means reloads and repeat visits cost no key calls; a stamp shows up within the hour.
+  [...ids].sort().forEach((id, index) => query.set(`publishedfileids[${index}]`, id));
+  return fetch(`https://api.steampowered.com/IPublishedFileService/GetDetails/v1/?${query}`,
+    { cf: { cacheEverything: true, cacheTtlByStatus: { "200-299": 3600, "300-599": 0 } } } as RequestInit);
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const origin = request.headers.get("Origin") ?? "";
@@ -43,10 +64,7 @@ export default {
 
     const ids = [...new URLSearchParams(await request.text())].flatMap(([name, value]) => /^publishedfileids\[\d+\]$/.test(name) ? [value] : []);
     if (!ids.length || ids.length > maxItems || !ids.every((id) => /^\d{1,20}$/.test(id))) return reply(400, "Bad item IDs");
-    const body = new URLSearchParams({ itemcount: String(ids.length) });
-    ids.forEach((id, index) => body.set(`publishedfileids[${index}]`, id));
-
-    const upstream = await fetch("https://api.steampowered.com/ISteamRemoteStorage/GetPublishedFileDetails/v1/", { method: "POST", body });
+    const upstream = await itemDetails(ids, env.STEAM_API_KEY);
     if (!upstream.ok) return reply(502, `Steam answered ${upstream.status}`);
 
     // Steam's payload plus `names`: the uploaders' persona names, keyed by Steam ID.

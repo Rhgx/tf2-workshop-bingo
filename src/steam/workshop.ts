@@ -13,6 +13,8 @@ export type WorkshopItem = {
   /** Uploader's profile name. */
   creatorName?: string;
   tags?: string[];
+  /** Valve added it to the game (the Workshop's "accepted" flag). Only reported when the worker has a Steam key. */
+  accepted?: boolean;
 };
 
 export function parseWorkshopLinks(text: string): ParsedLinks {

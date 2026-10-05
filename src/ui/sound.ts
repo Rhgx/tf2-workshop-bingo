@@ -10,6 +10,7 @@ const sounds = {
   copy: "item_paper_pickup.mp3",
   download: "trade_success.mp3",
   folder: "quest_folder_open_halloween.wav",
+  stamp: "trade_up_apply_stamp.wav",
 } as const;
 
 type Sound = keyof typeof sounds;

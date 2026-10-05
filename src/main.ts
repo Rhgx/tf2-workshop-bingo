@@ -4,7 +4,7 @@ import { loadSaved, saveAll, type Slots } from "./data/storage";
 import { fetchWorkshopItems } from "./steam/api";
 import { itemKind, parseWorkshopLinks, toMarkdown, type WorkshopItem } from "./steam/workshop";
 import { $ } from "./ui/dom";
-import { renderCardPng, saveBlob } from "./ui/export";
+import { renderCardPng, saveBlob, stampImage, stampTilt } from "./ui/export";
 import { isMuted, play, toggleMuted } from "./ui/sound";
 import { hideTooltip, showTooltip } from "./ui/tooltip";
 
@@ -62,29 +62,42 @@ function fail(message: string) {
 const needsDetails = (item: WorkshopItem | null): item is WorkshopItem =>
   Boolean(item && (!item.imageUrl || !item.tags || (item.creatorId && !item.creatorName)));
 
+/** Item IDs whose stamp lands in the next render, animated and with the stamp sound. */
+const stamping = new Set<string>();
+
+// Items not yet added to the game are also looked up again, quietly, every time their event opens, so their
+// stamps appear after an update. The worker caches each lookup for an hour, so reloads cost no Steam calls.
 async function hydrate(target = shown) {
   const lists = target.map((card) => saved[card.id]);
-  const ids = lists.flat().flatMap((item) => needsDetails(item) ? [item.id] : []);
+  const loading = lists.flat().filter(needsDetails).length;
+  const ids = lists.flat().flatMap((item) => item && (!item.accepted || needsDetails(item)) ? [item.id] : []);
   if (!ids.length) return;
-  pending++;
-  setStatus(`Loading ${plural(ids.length, "item")}…`);
-  render();
+  if (loading) {
+    pending++;
+    setStatus(`Loading ${plural(loading, "item")}…`);
+    render();
+  }
   try {
     const byId = new Map((await fetchWorkshopItems(ids)).map((item) => [item.id, item]));
     for (const list of lists) {
       list.forEach((item, index) => {
-        const fresh = needsDetails(item) && byId.get(item.id);
+        const fresh = item && byId.get(item.id);
+        if (!item || !fresh) return;
+        if (fresh.accepted && !item.accepted) stamping.add(item.id);
         // Keep a name we already have if Steam didn't send one this time.
-        if (fresh) list[index] = { creatorName: item.creatorName, ...fresh };
+        list[index] = { creatorName: item.creatorName, ...fresh };
       });
     }
     save();
-    setStatus(ids.length > byId.size ? `${plural(ids.length - byId.size, "item")} not found or private.` : "");
+    const missing = ids.length - byId.size;
+    if (stamping.size) setStatus(`${plural(stamping.size, "item")} added to the game!`, "success");
+    else if (loading || missing) setStatus(missing ? `${plural(missing, "item")} not found or private.` : "");
   } catch (error) {
     fail(error instanceof Error ? error.message : "Could not load these cards.");
   } finally {
-    pending--;
-    render();
+    if (loading) pending--;
+    // A quiet check that found nothing new leaves the board alone (it could be mid-drag).
+    if (loading || stamping.size) render();
   }
 }
 
@@ -123,6 +136,7 @@ async function addLinks(text: string, start = selected) {
   render();
   try {
     const loaded = await fetchWorkshopItems(ids);
+    for (const item of loaded) if (item.accepted) stamping.add(item.id);
     const placed = place(target, loaded, start);
     if (target === shown) selected = null;
     save();
@@ -304,7 +318,7 @@ function makeSlot(card: Card, index: number): HTMLButtonElement {
   slot.dataset.card = card.id;
   slot.dataset.index = String(index);
   slot.setAttribute("aria-pressed", String(isSelected));
-  slot.setAttribute("aria-label", `${card.name}, square ${index + 1} (${kind ?? "any item"}): ${item ? item.title : "empty"}`);
+  slot.setAttribute("aria-label", `${card.name}, square ${index + 1} (${kind ?? "any item"}): ${item ? `${item.title}${item.accepted ? ", added to the game" : ""}` : "empty"}`);
   placeOver(slot, card, card.slots[index]);
 
   if (item?.imageUrl) {
@@ -317,6 +331,15 @@ function makeSlot(card: Card, index: number): HTMLButtonElement {
       image.remove();
     }, { once: true });
     slot.append(image);
+  }
+  if (item?.accepted) {
+    const stamp = document.createElement("img");
+    stamp.className = `stamp${stamping.has(item.id) ? " is-stamping" : ""}`;
+    stamp.src = stampImage;
+    stamp.alt = "";
+    stamp.draggable = false;
+    stamp.style.rotate = `${stampTilt(item.id)}deg`;
+    slot.append(stamp);
   }
 
   slot.addEventListener("pointerdown", (event) => beginPress(event, ref));
@@ -406,6 +429,9 @@ function render() {
   hideTooltip();
   const focused = refOf(document.activeElement?.closest(".bingo-slot"));
   for (const card of shown) grids.get(card.id)?.replaceChildren(...card.slots.map((_, index) => makeSlot(card, index)));
+  // Sound needs an earlier click or key press, so stamps found right on page load land silently.
+  if (board.querySelector(".is-stamping") && navigator.userActivation.hasBeenActive) play("stamp");
+  stamping.clear();
   if (focused) slotElement(focused)?.focus();
   renderList();
   const count = filledCount(shownItems());

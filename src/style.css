@@ -229,6 +229,10 @@ button img { pointer-events: none; }
 .bingo-slot:hover::after, .bingo-slot.is-hot::after, .bingo-slot.is-drag-over::after { border-image: url("/ui/backpack/rect_mouseover.png") 24 / 8px; }
 .bingo-slot.is-selected::after { border-image: url("/ui/backpack/rect_selected.png") 24 / 8px; }
 .bingo-slot.is-drag-source img { visibility: hidden; }
+/* Added to the game: the stamp lands in time with the thud in trade_up_apply_stamp.wav, 0.32s in. */
+.bingo-slot img.stamp { position: absolute; inset: 0; object-fit: contain; }
+.bingo-slot img.stamp.is-stamping { animation: stamp-down 0.32s ease-in both; }
+@keyframes stamp-down { from { opacity: 0; scale: 1.8; } }
 
 /* The picked-up item panel that follows the cursor (m_pMouseDragItemPanel). */
 .drag-item {
@@ -328,5 +332,5 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .add-row.is-loading input { animation: none; }
+  .add-row.is-loading input, .bingo-slot img.stamp.is-stamping { animation: none; }
 }

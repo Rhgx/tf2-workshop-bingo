@@ -10,7 +10,7 @@ src/
     cards.ts       card registry: posters, slot rectangles and the kind each slot takes
     storage.ts     localStorage: items per card
   steam/
-    api.ts         Steam requests (item details and uploader names, via worker/)
+    api.ts         Steam requests (item details, uploader names and the added-to-game flag, via worker/)
     workshop.ts    link parsing, Markdown export, tag descriptions, item kinds (pure, covered by `pnpm check`)
   ui/
     dom.ts         element lookup helper

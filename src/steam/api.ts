@@ -49,6 +49,7 @@ export async function fetchWorkshopItems(ids: string[]): Promise<WorkshopItem[]>
       tags,
       ...(creatorId ? { creatorId } : {}),
       ...(creatorName ? { creatorName } : {}),
+      ...(detail.workshop_accepted === true ? { accepted: true } : {}),
     }];
   });
 }
