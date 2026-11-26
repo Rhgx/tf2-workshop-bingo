@@ -49,6 +49,30 @@ const event = (event: string, folder: string, layout: Layout, entries: Entry[]):
 
 // Newest event first: it opens by default, and every event is listed in the archive. An event's cards are shown together.
 export const cards: Card[] = [
+  ...event("Smissmas 2026", "smissmas-2026", {
+    width: 1752, height: 2000, lefts: [103, 412, 720, 1028, 1337], tops: [300, 609, 917, 1226, 1533], side: 290,
+  }, [
+    {
+      id: "sm2026-1", name: "Card 1", file: "card-1",
+      squares: [
+        "W W W W W",
+        "W W ? W W",
+        "W W ? W W",
+        "U U U U U",
+        "U U U U U",
+      ],
+    },
+    {
+      id: "sm2026-2", name: "Card 2", file: "card-2",
+      squares: [
+        "C C C C C",
+        "C C C C C",
+        "C C C C C",
+        "T T T T T",
+        "M M M M M",
+      ],
+    },
+  ]),
   ...event("Scream Fortress 2026", "scream-fortress-2026", {
     width: 3448, height: 3936, lefts: [221, 817, 1406, 2010, 2605], tops: [745, 1343, 1940, 2532, 3123], side: 550,
   }, [
